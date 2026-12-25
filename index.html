@@ -105,10 +105,13 @@
             margin-bottom: 20px;
         }
 
+        .input-wrapper {
+            margin-bottom: 20px;
+        }
+
         input[type="text"] {
             width: 100%;
             padding: 14px;
-            margin-bottom: 20px;
             background-color: var(--input-bg);
             color: var(--input-text);
             border: 2px solid var(--input-border);
@@ -118,6 +121,7 @@
             text-transform: uppercase;
             letter-spacing: 1px;
             outline: none;
+            font-family: 'Courier New', Courier, monospace;
             transition: border-color 0.3s ease, box-shadow 0.3s ease;
         }
         input[type="text"]:focus {
@@ -128,6 +132,33 @@
             border-color: var(--error-text);
             animation: shake 0.4s ease-in-out;
         }
+
+        .char-meta {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 6px;
+            font-size: 12px;
+            color: var(--text-sub);
+            padding: 0 2px;
+        }
+        .char-count.ready {
+            color: var(--success-text);
+            font-weight: bold;
+        }
+        .clear-btn {
+            background: none;
+            border: none;
+            color: var(--text-sub);
+            cursor: pointer;
+            font-size: 12px;
+            text-decoration: underline;
+            padding: 0;
+        }
+        .clear-btn:hover {
+            color: var(--text-main);
+        }
+
         @keyframes shake {
             0%, 100% { transform: translateX(0); }
             20%, 60% { transform: translateX(-4px); }
@@ -177,6 +208,7 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
+            gap: 10px;
         }
         .result-label {
             font-size: 12px;
@@ -189,12 +221,33 @@
             font-size: 13px;
             color: var(--text-heading);
         }
+        .result-right {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
         .result-code {
             font-size: 20px;
             font-weight: bold;
             color: var(--success-text);
             letter-spacing: 2px;
             font-family: 'Courier New', Courier, monospace;
+        }
+        .copy-btn {
+            background: var(--container-bg);
+            border: 1px solid var(--card-border);
+            color: var(--text-main);
+            border-radius: 6px;
+            padding: 5px 8px;
+            font-size: 11px;
+            cursor: pointer;
+            transition: background-color 0.2s, color 0.2s;
+            white-space: nowrap;
+        }
+        .copy-btn:hover {
+            background: var(--btn-primary);
+            color: #fff;
+            border-color: var(--btn-primary);
         }
 
         @keyframes fadeIn {
@@ -211,7 +264,23 @@
     <h2>Unlock Code Calculator</h2>
     <p>16桁のERCコードを入力してください</p>
     
-    <input type="text" id="ercInput" maxlength="16" placeholder="例: EA68010CC94C2EF2" autocomplete="off">
+    <div class="input-wrapper">
+        <input 
+            type="text" 
+            id="ercInput" 
+            maxlength="16" 
+            placeholder="例: EA68010CC94C2EF2" 
+            autocomplete="off" 
+            autocapitalize="characters"
+            spellcheck="false"
+            inputmode="text"
+        >
+        <div class="char-meta">
+            <span id="charCount" class="char-count">0 / 16 桁</span>
+            <button type="button" id="clearBtn" class="clear-btn">クリア</button>
+        </div>
+    </div>
+
     <button id="calcButton" class="calc-btn">解除コードを計算する</button>
     
     <div class="result-box" id="resultOutput"></div>
@@ -248,11 +317,87 @@
     });
     initTheme();
 
+    /* =========================================
+       入力制御（全角→半角、無効文字削除、16桁制限）
+    ========================================= */
     const inputElement = document.getElementById('ercInput');
+    const charCountElement = document.getElementById('charCount');
+    const clearBtn = document.getElementById('clearBtn');
     const buttonElement = document.getElementById('calcButton');
     const outputElement = document.getElementById('resultOutput');
 
+    let isComposing = false;
 
+    function normalizeERC(value) {
+        return value
+            // 全角英数字（Ａ-Ｚ, ａ-ｚ, ０-９）を半角に変換
+            .replace(/[Ａ-Ｚａ-ｚ０-９]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+            // 小文字を大文字に
+            .toUpperCase()
+            // 16進数（0-9, A-F）以外（日本語・記号・スペースなど）を除去
+            .replace(/[^0-9A-F]/g, '')
+            // 最大16桁までに厳密に制限
+            .slice(0, 16);
+    }
+
+    function updateCharCount() {
+        const len = inputElement.value.length;
+        charCountElement.textContent = `${len} / 16 桁`;
+        if (len === 16) {
+            charCountElement.classList.add('ready');
+        } else {
+            charCountElement.classList.remove('ready');
+        }
+    }
+
+    function sanitizeInput() {
+        const cleaned = normalizeERC(inputElement.value);
+        if (inputElement.value !== cleaned) {
+            inputElement.value = cleaned;
+        }
+        inputElement.classList.remove('error');
+        outputElement.className = 'result-box';
+        updateCharCount();
+    }
+
+    // IME（日本語変換）開始・終了の監視
+    inputElement.addEventListener('compositionstart', () => {
+        isComposing = true;
+    });
+
+    inputElement.addEventListener('compositionend', () => {
+        isComposing = false;
+        sanitizeInput();
+    });
+
+    inputElement.addEventListener('input', () => {
+        if (!isComposing) {
+            sanitizeInput();
+        }
+    });
+
+    // ペースト時にも16桁制限・正規化を即時適用
+    inputElement.addEventListener('paste', (e) => {
+        e.preventDefault();
+        const pasted = (e.clipboardData || window.clipboardData).getData('text');
+        const cleaned = normalizeERC(inputElement.value + pasted);
+        inputElement.value = cleaned;
+        inputElement.classList.remove('error');
+        outputElement.className = 'result-box';
+        updateCharCount();
+    });
+
+    clearBtn.addEventListener('click', () => {
+        inputElement.value = '';
+        inputElement.classList.remove('error');
+        outputElement.className = 'result-box';
+        updateCharCount();
+        inputElement.focus();
+    });
+
+    /* =========================================
+       計算ロジック
+    ========================================= */
     function computeBaseValue(ercCode) {
         const num = parseInt(ercCode.substring(0, 8), 16) >>> 0;
         let value = parseInt(ercCode.substring(8, 16), 16) >>> 0;
@@ -266,7 +411,6 @@
 
         return (num ^ reversedValue) >>> 0;
     }
-
 
     const ALGORITHMS = [
         {
@@ -282,13 +426,14 @@
     ];
 
     function generateCode() {
+        sanitizeInput();
         const ercCode = inputElement.value.trim();
         outputElement.className = 'result-box';
         outputElement.innerHTML = '';
 
         if (ercCode.length !== 16) {
             inputElement.classList.add('error');
-            outputElement.textContent = "16桁の英数字を入力してください";
+            outputElement.textContent = "16桁の英数字（0-9, A-F）を入力してください";
             outputElement.classList.add('show-error');
             return;
         }
@@ -308,9 +453,27 @@
                     <strong>${algo.name}</strong>
                     ${algo.sub}
                 </div>
-                <div class="result-code">${unlocked}</div>
+                <div class="result-right">
+                    <div class="result-code">${unlocked}</div>
+                    <button type="button" class="copy-btn" data-code="${unlocked}">コピー</button>
+                </div>
             `;
             outputElement.appendChild(card);
+        });
+
+        // コピーボタンの処理
+        outputElement.querySelectorAll('.copy-btn').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const code = btn.getAttribute('data-code');
+                try {
+                    await navigator.clipboard.writeText(code);
+                    const original = btn.textContent;
+                    btn.textContent = '完了!';
+                    setTimeout(() => btn.textContent = original, 1500);
+                } catch {
+                    btn.textContent = '失敗';
+                }
+            });
         });
 
         outputElement.classList.add('show');
@@ -318,12 +481,7 @@
 
     buttonElement.addEventListener('click', generateCode);
     inputElement.addEventListener('keypress', (e) => {
-        if (e.key === 'Enter') generateCode();
-    });
-    inputElement.addEventListener('input', function() {
-        this.value = this.value.replace(/[^0-9A-Fa-f]/g, '').toUpperCase();
-        this.classList.remove('error');
-        outputElement.className = 'result-box';
+        if (e.key === 'Enter' && !isComposing) generateCode();
     });
 </script>
 
