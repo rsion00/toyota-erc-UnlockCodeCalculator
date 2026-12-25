@@ -248,14 +248,11 @@
     });
     initTheme();
 
-    /* =========================================
-       マルチ世代 ERC計算ロジック
-    ========================================= */
     const inputElement = document.getElementById('ercInput');
     const buttonElement = document.getElementById('calcButton');
     const outputElement = document.getElementById('resultOutput');
 
-    // 32ビット反転 + XOR までは共通処理
+
     function computeBaseValue(ercCode) {
         const num = parseInt(ercCode.substring(0, 8), 16) >>> 0;
         let value = parseInt(ercCode.substring(8, 16), 16) >>> 0;
@@ -270,15 +267,15 @@
         return (num ^ reversedValue) >>> 0;
     }
 
-    // 世代別の定数設定
+
     const ALGORITHMS = [
         {
             name: "旧世代（標準）",
-            sub: "NHDT / NHDN / 従来のNSZT等",
+            sub: "NHDT / NHDN",
             offset: 0x0E011511 // 10進数: 234949137
         },
         {
-            name: "新世代（検証用）",
+            name: "新世代（beta）",
             sub: "NSZT-Y68T基準",
             offset: 0xB19BD04C // 10進数: 2979786828
         }
